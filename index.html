@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Catfish Pro | IoT Monitoring Dashboard</title>
+
+  <link rel="icon" type="image/png"
+    href="https://drive.google.com/thumbnail?id=1ppEbMXRNN6FqspIJmJCmeU9AM-fEj2I4&sz=w64"/>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root{
+      --bg:#0f172a; --panel:#020617; --card:#020617; --border:#1e293b;
+      --text:#e5e7eb; --muted:#94a3b8;
+      --blue:#2563eb; --green:#16a34a; --red:#dc2626;
+      --orange:#ea580c; --yellow:#facc15;
+    }
+    body.light{
+      --bg:#f8fafc; --panel:#ffffff; --card:#ffffff;
+      --border:#e5e7eb; --text:#020617; --muted:#475569;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui;background:var(--bg);color:var(--text)}
+    .container{max-width:1300px;margin:auto;padding:20px}
+
+    .header{position:sticky;top:0;z-index:100;background:var(--bg);
+      display:flex;justify-content:space-between;align-items:center;padding:10px 0}
+
+    .brand{display:flex;align-items:center;gap:14px}
+    .logo{height:88px;background:#fff;padding:8px;border-radius:12px}
+    .title h1{margin:0;font-size:22px}
+    .subtitle{color:#38bdf8;font-weight:600;font-size:14px}
+    .tagline{font-size:12px;color:var(--muted)}
+
+    .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    select,button{padding:8px 12px;border-radius:8px;background:var(--panel);
+      border:1px solid var(--border);color:var(--text);cursor:pointer}
+    .btn-primary{background:var(--blue);border:none}
+    .btn-success{background:var(--green);border:none}
+    .btn-danger{background:var(--red);border:none}
+
+    .theme-switch{width:46px;height:24px;position:relative}
+    .theme-switch input{display:none}
+    .slider{position:absolute;inset:0;background:#334155;border-radius:999px;transition:.3s}
+    .slider::before{content:"🌙";position:absolute;left:4px;top:2px;width:20px;height:20px;
+      background:#fff;border-radius:50%;display:flex;align-items:center;
+      justify-content:center;font-size:12px;transition:.3s}
+    input:checked + .slider{background:#e5e7eb}
+    input:checked + .slider::before{transform:translateX(22px);content:"🌞"}
+
+    .alert-bell{position:relative;font-size:20px}
+    .alert-count{position:absolute;top:-6px;right:-8px;background:var(--red);
+      color:#fff;font-size:11px;padding:2px 6px;border-radius:999px}
+
+    .grid{display:grid;grid-template-columns:340px 1fr;gap:20px}
+    @media(max-width:900px){
+      .header{flex-direction:column;align-items:flex-start}
+      .grid{grid-template-columns:1fr}
+      .logo{height:64px}
+    }
+
+    /* NEW: graph grid */
+.graph-grid{
+  display:grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap:20px;
+}
+
+.graph-card{
+  height:320px;
+}
+
+    .card{background:var(--card);border:1px solid var(--border);
+      border-radius:14px;padding:16px}
+    .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    .kpi{border:1px solid var(--border);border-radius:12px;padding:12px}
+    .kpi span{font-size:12px;color:var(--muted)}
+    .kpi strong{font-size:18px}
+
+    canvas{height:260px!important}
+    .footer{text-align:right;font-size:12px;color:var(--muted);margin-top:12px}
+    /* ===============================
+   DESKTOP MODE (DEFAULT)
+================================ */
+body.desktop .grid {
+  grid-template-columns: 340px 1fr;
+}
+
+body.desktop .graph-grid {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+body.desktop canvas {
+  height: 260px !important;
+}
+
+/* ===============================
+   MOBILE MODE
+================================ */
+body.mobile .grid {
+  grid-template-columns: 1fr;
+}
+
+body.mobile .graph-grid {
+  grid-template-columns: 1fr;
+}
+
+body.mobile .graph-card {
+  height: 240px;
+}
+
+body.mobile .kpis {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+body.mobile .header {
+  position: static;
+}
+
+body.mobile .controls {
+  justify-content: space-between;
+  width: 100%;
+}
+
+body.mobile canvas {
+  height: 200px !important;
+}
+
+body.mobile h3 {
+  font-size: 16px;
+}
+body.mobile button[onclick="setMobileMode()"],
+body.desktop button[onclick="setDesktopMode()"] {
+  background: var(--green);
+}
+
+
+  </style>
+</head>
+
+<body>
+<div class="container">
+
+<!-- HEADER -->
+<div class="header">
+  <div class="brand">
+    <img class="logo"
+      src="https://drive.google.com/thumbnail?id=1ppEbMXRNN6FqspIJmJCmeU9AM-fEj2I4&sz=w400">
+    <div class="title">
+      <h1>IZZ AQUATICS</h1>
+      <span class="subtitle">Catfish Breeding</span>
+      <span class="tagline">Smart IoT–Based Water Quality Monitoring System</span>
+      <span id="modeBadge" style="font-size:12px;color:#38bdf8"></span>
+
+      
+    </div>
+  </div>
+
+  <div class="controls">
+    <select id="pondSelect"></select>
+    <button class="btn-primary" onclick="fetchData()">Refresh</button>
+    <button onclick="openSettings()">⚙️ Settings</button>
+    <button onclick="setDesktopMode()">🖥 Desktop</button>
+    <button onclick="setMobileMode()">📱 Mobile</button>
+    <button class="btn-primary" onclick="printReport()">Print</button>
+    <button class="btn-primary" onclick="exportPDF()">Export PDF</button>
+    <div class="alert-bell">🔔<span class="alert-count" id="alertCount">0</span></div>
+    <label class="theme-switch">
+      <input type="checkbox" id="themeToggle">
+      <span class="slider"></span>
+    </label>
+  </div>
+</div>
+
+<!-- MAIN GRID -->
+<div class="grid">
+
+  <!-- LEFT PANEL -->
+  <div class="card">
+    <h3>Pond Overview</h3>
+
+    <div class="kpis">
+      <div class="kpi"><span>Temp (°C)</span><strong id="valTemp">--</strong></div>
+      <div class="kpi"><span>pH</span><strong id="valPH">--</strong></div>
+      <div class="kpi"><span>TDS</span><strong id="valTDS">--</strong></div>
+      <div class="kpi"><span>DO (mg/L)</span><strong id="valDO">--</strong></div>
+    </div>
+
+    <div class="kpi"><span>System Recommendation</span><strong id="recommendation">--</strong></div>
+    <div class="kpi"><span>Fish Mortality Risk</span><strong id="mortality">--</strong></div>
+    <div class="kpi"><span>Feed Optimization</span><strong id="feedAI">--</strong></div>
+    <div class="kpi"><span>Disease Warning</span><strong id="disease">--</strong></div>
+  </div>
+
+  <!-- LIVE BAR CHART -->
+  <!-- LIVE GRAPHS -->
+<div class="graph-grid">
+
+  <div class="card graph-card">
+    <h3>Temperature (°C)</h3>
+    <canvas id="tempChart"></canvas>
+  </div>
+
+  <div class="card graph-card">
+    <h3>pH Level</h3>
+    <canvas id="phChart"></canvas>
+  </div>
+
+  <div class="card graph-card" style="grid-column: span 2;">
+    <h3>TDS (ppm)</h3>
+    <canvas id="tdsChart"></canvas>
+  </div>
+
+  <div class="card graph-card">
+   <h3>Dissolved Oxygen (mg/L)</h3>
+   <canvas id="doChart"></canvas>
+  </div>
+
+
+</div>
+
+<!-- ML PREDICTION -->
+<div class="card">
+  <h3>AI Smart Tips – Catfish Pond Management</h3>
+  <ul id="aiTips" style="line-height:1.8;font-size:14px;color:var(--text)">
+    <li>Loading AI recommendations...</li>
+  </ul>
+
+  <!-- Hidden ML canvas to prevent JS error -->
+  <canvas id="mlChart" style="display:none"></canvas>
+</div>
+
+
+<div class="footer">Last updated: <span id="lastUpdate">--</span></div>
+</div>
+
+<script>
+let latest = [];
+let tempChart, phChart, tdsChart, doChart, mlChart;
+
+themeToggle.onchange=()=>document.body.classList.toggle("light",themeToggle.checked);
+function mortalityAI(d){
+  let risk = 0;
+  if (d.temp_c > 32) risk += 30;
+  if (d.pH < 6.5 || d.pH > 8) risk += 30;
+  if (d.tds_ppm > 900) risk += 40;
+  if (d.do_mgL < 5) risk += 40;
+
+  return Math.min(risk, 100) + " %";
+}
+function setMobileMode() {
+  document.body.classList.remove("desktop");
+  document.body.classList.add("mobile");
+  localStorage.setItem("viewMode", "mobile");
+  updateModeBadge("mobile");
+}
+function updateModeBadge(mode) {
+  const badge = document.getElementById("modeBadge");
+  if (!badge) return;
+
+  badge.innerText =
+    mode === "mobile" ? "📱 Mobile View" : "🖥 Desktop View";
+}
+function openSettings() {
+  document.getElementById("settingsModal").style.display = "flex";
+}
+
+function closeSettings() {
+  document.getElementById("settingsModal").style.display = "none";
+}
+
+function saveSettings() {
+  const data = {
+    param: document.getElementById("setParam").value,
+    min: document.getElementById("setMin").value,
+    max: document.getElementById("setMax").value,
+    email: document.getElementById("setEmail").value,
+    whatsapp: document.getElementById("setWhatsapp").value
+  };
+
+  google.script.run
+    .withSuccessHandler(() => {
+      alert("✅ Notification settings saved");
+      closeSettings();
+    })
+    .saveAlertSettings(data);
+}
+
+
+function setDesktopMode() {
+  document.body.classList.remove("mobile");
+  document.body.classList.add("desktop");
+  localStorage.setItem("viewMode", "desktop");
+  updateModeBadge("desktop");
+}
+
+function feedAIcalc(d){
+  if (d.temp_c < 25) return "Reduce feed 20%";
+  if (d.temp_c > 32) return "Feed early morning only";
+  if (d.pH < 6.5 || d.pH > 8) return "Pause feeding";
+  return "Normal feeding";
+}
+
+function diseaseAI(d){
+  if (d.temp_c > 33 && d.tds_ppm > 900) return "⚠ High disease risk";
+  if (d.pH < 6.5) return "⚠ Fungal risk";
+  if (d.do_mgL < 4) return "⚠ Oxygen stress detected";
+
+  return "No disease risk";
+}
+function predictNext7(val){
+  let base = Number(val) || 0;
+  return Array.from({length:7},(_,i)=> +(base + (i*0.3)).toFixed(2));
+}
+function generateAITips(d){
+  let tips = [];
+
+  // Temperature based tips
+  if(d.temp_c < 26){
+    tips.push("🔹 Water temperature is low. Increase sunlight exposure or reduce water exchange.");
+    tips.push("🔹 Feed slightly less as metabolism slows in cooler water.");
+  } 
+  else if(d.temp_c > 32){
+    tips.push("⚠ High temperature detected. Increase aeration immediately.");
+    tips.push("⚠ Feed during early morning or late evening only.");
+  } 
+  else {
+    tips.push("✅ Water temperature is ideal for catfish growth.");
+  }
+
+  // pH based tips
+  if(d.pH < 6.5){
+    tips.push("⚠ Low pH detected. Add lime (CaCO₃) gradually to stabilize pH.");
+  } 
+  else if(d.pH > 8){
+    tips.push("⚠ High pH detected. Reduce feeding and perform partial water exchange.");
+  } 
+  else {
+    tips.push("✅ pH level is optimal for catfish breeding.");
+  }
+
+  // TDS based tips
+  if(d.tds_ppm > 800){
+    tips.push("⚠ High TDS detected. Perform 20–30% water exchange.");
+    tips.push("⚠ Reduce organic waste and uneaten feed.");
+  } 
+  else {
+    tips.push("✅ TDS level is within safe range.");
+  }
+  if (d.do_mgL < 5) {
+  tips.push("⚠ Low dissolved oxygen detected. Increase aeration immediately.");
+}
+
+
+  // Breeding-specific tips
+  tips.push("🐟 Maintain good aeration during night hours to improve breeding success.");
+  tips.push("🐟 Use high-protein feed (28–32%) during active growth phase.");
+
+  return tips;
+}
+
+function fetchData() {
+  console.log("Fetching data from Google Sheets...");
+  lastUpdate.innerText = "Syncing...";
+
+  google.script.run
+    .withSuccessHandler(function(d) {
+      console.log("Backend Response Received:", d);
+
+      if (!d || d.length === 0) {
+        console.warn("Array is empty or null");
+        lastUpdate.innerText = "No data found in RawData";
+        return;
+      }
+
+      // Get the latest row (the last item in the array)
+      const r = d[d.length - 1];
+      console.log("Latest Reading:", r);
+
+      // Update the UI
+      document.getElementById("valTemp").innerText = r.temp_c || "--";
+      document.getElementById("valPH").innerText   = r.pH || "--";
+      document.getElementById("valTDS").innerText  = r.tds_ppm || "--";
+      document.getElementById("valDO").innerText = r.do_mgL || "--";
+
+
+      // Update AI Insights
+      document.getElementById("mortality").innerText = mortalityAI(r);
+      document.getElementById("feedAI").innerText    = feedAIcalc(r);
+      document.getElementById("disease").innerText   = diseaseAI(r);
+      document.getElementById("recommendation").innerText = "System Stable";
+
+      // Update the Line Chart
+      const labels = d.map(row =>
+  new Date(row.timestamp).toLocaleTimeString()
+);
+
+if (tempChart) {
+  tempChart.data.labels = labels;
+  tempChart.data.datasets[0].data = d.map(r => r.temp_c);
+  tempChart.update();
+}
+
+if (phChart) {
+  phChart.data.labels = labels;
+  phChart.data.datasets[0].data = d.map(r => r.pH);
+  phChart.update();
+}
+
+if (tdsChart) {
+  tdsChart.data.labels = labels;
+  tdsChart.data.datasets[0].data = d.map(r => r.tds_ppm);
+  tdsChart.update();
+}
+if (doChart) {
+  doChart.data.labels = labels;
+  doChart.data.datasets[0].data = d.map(r => r.do_mgL);
+  doChart.update();
+}
+
+
+      // Update AI Tips
+      const tips = generateAITips(r);
+      document.getElementById("aiTips").innerHTML = tips.map(t => `<li>${t}</li>`).join("");
+
+      lastUpdate.innerText = "Last updated: " + new Date().toLocaleTimeString();
+    })
+    .withFailureHandler(function(err) {
+      console.error("Apps Script Error:", err);
+      lastUpdate.innerText = "Error: " + err.message;
+    })
+    .getLatestData(); // This must match the .gs function name exactly
+}
+
+
+function printReport(){ window.print(); }
+function exportPDF(){ window.print(); }
+function autoDetectMode() {
+  const savedMode = localStorage.getItem("viewMode");
+
+  if (savedMode === "mobile") {
+    setMobileMode();
+  } else if (savedMode === "desktop") {
+    setDesktopMode();
+  } else {
+    if (window.innerWidth <= 768) {
+      setMobileMode();
+    } else {
+      setDesktopMode();
+    }
+  }
+}
+
+window.onload = () => {
+  autoDetectMode();
+  init();
+  setInterval(fetchData, 30000);
+};
+
+
+function init(){
+
+  // ===== TEMPERATURE GRAPH =====
+  tempChart = new Chart(document.getElementById("tempChart"), {
+    type: "line",
+    data: { labels: [], datasets: [{
+      label: "Temperature (°C)",
+      data: [],
+      borderColor: "#fb923c",
+      backgroundColor: "rgba(251,146,60,0.15)",
+      tension: 0.4,
+      fill: true,
+      pointRadius: 2
+    }]},
+    options: {
+  responsive: true,
+  maintainAspectRatio: false,
+  interaction: {
+    mode: 'index',
+    intersect: false
+  },
+  plugins: {
+    legend: {
+      display: true,
+      labels: { color: "#e5e7eb" }
+    },
+    tooltip: {
+      backgroundColor: "#020617",
+      borderColor: "#1e293b",
+      borderWidth: 1
+    }
+  },
+  scales: {
+    x: {
+      ticks: { color: "#94a3b8" },
+      grid: { color: "#1e293b" }
+    },
+    y: {
+      ticks: { color: "#94a3b8" },
+      grid: { color: "#1e293b" }
+    }
+  }
+}
+
+  });
+
+  // ===== pH GRAPH =====
+  phChart = new Chart(document.getElementById("phChart"), {
+    type: "line",
+    data: { labels: [], datasets: [{
+      label: "pH",
+      data: [],
+      borderColor: "#38bdf8",
+      backgroundColor: "rgba(56,189,248,0.15)",
+      tension: 0.4,
+      fill: true,
+      pointRadius: 2
+    }]},
+    options: {
+  responsive: true,
+  maintainAspectRatio: false,
+  interaction: {
+    mode: 'index',
+    intersect: false
+  },
+  plugins: {
+    legend: {
+      display: true,
+      labels: { color: "#e5e7eb" }
+    },
+    tooltip: {
+      backgroundColor: "#020617",
+      borderColor: "#1e293b",
+      borderWidth: 1
+    }
+  },
+  scales: {
+    x: {
+      ticks: { color: "#94a3b8" },
+      grid: { color: "#1e293b" }
+    },
+    y: {
+      ticks: { color: "#94a3b8" },
+      grid: { color: "#1e293b" }
+    }
+  }
+}
+
+  });
+
+  // ===== TDS GRAPH =====
+  tdsChart = new Chart(document.getElementById("tdsChart"), {
+    type: "line",
+    data: { labels: [], datasets: [{
+      label: "TDS (ppm)",
+      data: [],
+      borderColor: "#facc15",
+      backgroundColor: "rgba(250,204,21,0.15)",
+      tension: 0.4,
+      fill: true,
+      pointRadius: 2
+    }]},
+    options: {
+  responsive: true,
+  maintainAspectRatio: false,
+  interaction: {
+    mode: 'index',
+    intersect: false
+  },
+  plugins: {
+    legend: {
+      display: true,
+      labels: { color: "#e5e7eb" }
+    },
+    tooltip: {
+      backgroundColor: "#020617",
+      borderColor: "#1e293b",
+      borderWidth: 1
+    }
+  },
+  scales: {
+    x: {
+      ticks: { color: "#94a3b8" },
+      grid: { color: "#1e293b" }
+    },
+    y: {
+      ticks: { color: "#94a3b8" },
+      grid: { color: "#1e293b" }
+    }
+  }
+}
+
+  });
+
+  doChart = new Chart(document.getElementById("doChart"), {
+  type: "line",
+  data: {
+    labels: [],
+    datasets: [{
+      label: "DO (mg/L)",
+      data: [],
+      borderColor: "#22c55e",
+      backgroundColor: "rgba(34,197,94,0.15)",
+      tension: 0.4,
+      fill: true,
+      pointRadius: 2
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    scales: {
+      x: { ticks: { color: "#94a3b8" } },
+      y: { ticks: { color: "#94a3b8" } }
+    }
+  }
+});
+
+
+  fetchData();
+}
+
+
+// Replace your init(); call with this:
+
+
+</script>
+<!-- SETTINGS MODAL -->
+<div id="settingsModal" style="
+display:none; position:fixed; inset:0;
+background:rgba(0,0,0,0.6); z-index:999;
+align-items:center; justify-content:center;">
+
+  <div style="
+    background:var(--card);
+    padding:20px;
+    width:380px;
+    border-radius:14px;
+    border:1px solid var(--border);">
+
+    <h3>🔔 Notification Settings</h3>
+
+    <label>Parameter</label>
+    <select id="setParam">
+      <option value="temp_c">Temperature</option>
+      <option value="pH">pH</option>
+      <option value="tds_ppm">TDS</option>
+      <option value="do_mgL">DO</option>
+    </select>
+
+    <label>Min Value</label>
+    <input id="setMin" type="number" style="width:100%">
+
+    <label>Max Value</label>
+    <input id="setMax" type="number" style="width:100%">
+
+    <label>Email</label>
+    <input id="setEmail" type="email" style="width:100%">
+
+    <label>WhatsApp</label>
+    <input id="setWhatsapp" placeholder="whatsapp:+60123456789" style="width:100%">
+
+    <div style="margin-top:14px; display:flex; gap:10px">
+      <button class="btn-success" onclick="saveSettings()">Save</button>
+      <button class="btn-danger" onclick="closeSettings()">Cancel</button>
+    </div>
+
+  </div>
+</div>
+
+</body>
+</html>
+
+
